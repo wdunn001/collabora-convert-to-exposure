@@ -37,37 +37,6 @@ The interactive editing path (WOPI) is **not** affected: opening/editing a docum
 still requires a per-session WOPI access token issued by your integrator (Nextcloud,
 etc.). This advisory is about the unauthenticated REST family, not WOPI.
 
-## Does this affect Microsoft 365 / OneDrive? (and how WOPI direction works)
-
-**No.** These endpoints are **Collabora/LibreOffice-Online–specific** (`coolwsd`).
-`convert-to`, `extract-link-targets`, `get-thumbnail`, `render-search-result` and the
-`/cool/*` + `/lool/*` path prefixes do **not** exist in Microsoft's Office for the web
-/ Office Online Server / OneDrive / SharePoint. Microsoft's hosted services are not
-reachable for "convert-to" abuse this way, and **blocking these paths at your proxy
-cannot break Microsoft 365 / OneDrive interop** — there are no such paths to block on
-the Microsoft side.
-
-**WOPI is not the exposed surface here, and it isn't an open inbound channel.** Roles:
-
-- **WOPI host** = the *storage* (Nextcloud, SharePoint, OneDrive). It exposes the WOPI
-  REST API (`/wopi/files/<id>` → `CheckFileInfo` / `GetFile` / `PutFile`).
-- **WOPI client** = the *editor* (Collabora Online, Office for the web). It calls the
-  host's WOPI API.
-
-The flow is: the user's browser opens the editor URL (`.../cool.html?WOPISrc=<host
-URL>&access_token=<token>`); the **WOPI client (Collabora) then makes server-to-server
-calls back to the WOPI host (Nextcloud)** to fetch/save the file. So yes, data moves
-both directions (GetFile/PutFile), but every WOPI call is **token-gated** and
-**initiated by the editor against the storage host** — it is *not* an endpoint where an
-arbitrary internet user can push an unauthenticated "incoming WOPI request" and have it
-processed. A self-hosted **Collabora is the WOPI client**, so it does **not** even
-serve WOPI-host endpoints; the only thing it exposes is the editor + this REST family.
-
-In short: the bug is the REST family bypassing `post_allow` via the proxy — **not**
-WOPI, and **not** anything Microsoft. The WOPI token model is exactly what keeps the
-*editing* path safe; `convert-to` & friends are the outlier because they were never
-meant to be reachable from outside the trusted network.
-
 ## It's an endpoint family, not just `convert-to`
 
 All of the following are gated by the same `post_allow` (which the proxy bypasses),
