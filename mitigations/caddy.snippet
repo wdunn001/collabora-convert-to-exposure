@@ -1,23 +1,43 @@
-# Caddy: block the unauthenticated convert-to REST API at the edge.
-# Interactive editing (WOPI) does not use this path, so a blanket 403 is safe for
+# Caddy: block the unauthenticated Collabora REST processing family at the edge.
+# This covers the WHOLE family, not just convert-to:
+#   convert-to, extract-link-targets, get-thumbnail, render-search-result
+#   (current /cool/* paths AND legacy /lool/* paths).
+# Interactive editing (WOPI) does not use these paths, so a blanket 403 is safe for
 # typical Nextcloud/ownCloud document editing.
 
 office.example.com {
-	# Deny the convert-to REST API to everyone (current + legacy path).
-	@convertto path /cool/convert-to* /lool/convert-to*
-	respond @convertto 403
+	# Deny the REST processing family to everyone (current + legacy paths).
+	@restfamily path \
+		/cool/convert-to* /lool/convert-to* \
+		/cool/extract-link-targets* /lool/extract-link-targets* \
+		/cool/get-thumbnail* /lool/get-thumbnail* \
+		/cool/render-search-result* /lool/render-search-result*
+	respond @restfamily 403
 
 	# Normal Collabora traffic (editor assets + WebSocket) passes through.
 	reverse_proxy collabora:9980
 }
 
-# If you genuinely need convert-to from ONE known backend, replace the blanket
-# block with a real-client-IP allowlist (Collabora's own post_allow can't do this
-# because it only sees the proxy IP):
+# ---------------------------------------------------------------------------
+# ALTERNATIVE: keep Nextcloud document thumbnails.
 #
-#   @convertto path /cool/convert-to* /lool/convert-to*
-#   @notbackend not remote_ip 203.0.113.10        # your backend's real IP
-#   handle @convertto {
+# Nextcloud calls get-thumbnail SERVER-SIDE to render Files previews. The blanket
+# block above kills those previews (cosmetic; editing unaffected). To keep them,
+# allowlist the family to ONLY your Nextcloud backend's REAL client IP and deny
+# everyone else here. Collabora's own post_allow can't do this (it only sees the
+# proxy IP), so it must be done at the edge:
+#
+#   @restfamily path \
+#       /cool/convert-to* /lool/convert-to* \
+#       /cool/extract-link-targets* /lool/extract-link-targets* \
+#       /cool/get-thumbnail* /lool/get-thumbnail* \
+#       /cool/render-search-result* /lool/render-search-result*
+#   @notbackend not remote_ip 203.0.113.10        # your Nextcloud backend's real IP
+#   handle @restfamily {
 #       respond @notbackend 403
 #       reverse_proxy collabora:9980
 #   }
+#
+# Defense in depth (see README): also set a request-body cap and tighten lok_allow
+# so a parsed document can't reach internal hosts (SSRF):
+#   request_body { max_size 50MB }

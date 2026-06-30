@@ -1,11 +1,17 @@
-# nginx: block the unauthenticated convert-to REST API at the edge.
+# nginx: block the unauthenticated Collabora REST processing family at the edge.
 # Place inside the server { } block that proxies Collabora Online.
-# Interactive editing (WOPI) does not use this path, so a blanket 403 is safe.
+# This covers the WHOLE family, not just convert-to:
+#   convert-to, extract-link-targets, get-thumbnail, render-search-result
+#   (current /cool/* paths AND legacy /lool/* paths).
+# Interactive editing (WOPI) does not use these paths, so a blanket 403 is safe.
 
-# Deny convert-to (current + legacy path) to everyone.
-location ~ ^/(cool|lool)/convert-to {
+# Deny the REST processing family (current + legacy) to everyone.
+location ~ ^/(cool|lool)/(convert-to|extract-link-targets|get-thumbnail|render-search-result) {
     return 403;
 }
+
+# Defense in depth: cap request body so an attacker can't feed huge files (DoS).
+client_max_body_size 50m;
 
 # Normal Collabora traffic (editor assets + WebSocket).
 location / {
@@ -17,11 +23,19 @@ location / {
     proxy_read_timeout 36000s;
 }
 
-# If you must allow convert-to from ONE known backend, gate by the REAL client IP
-# here (nginx sees it; Collabora's post_allow does not):
+# ---------------------------------------------------------------------------
+# ALTERNATIVE: keep Nextcloud document thumbnails.
 #
-#   location ~ ^/(cool|lool)/convert-to {
-#       allow 203.0.113.10;   # your backend's real IP
+# Nextcloud calls get-thumbnail SERVER-SIDE to render Files previews. The blanket
+# block above kills those previews (cosmetic; editing unaffected). To keep them,
+# gate the family by the REAL client IP (nginx sees it; Collabora's post_allow does
+# not) and allow ONLY your Nextcloud backend:
+#
+#   location ~ ^/(cool|lool)/(convert-to|extract-link-targets|get-thumbnail|render-search-result) {
+#       allow 203.0.113.10;   # your Nextcloud backend's real IP
 #       deny  all;
 #       proxy_pass http://collabora:9980;
 #   }
+#
+# Also tighten lok_allow in coolwsd.xml to deny internal ranges (kills the SSRF) —
+# see the README.
