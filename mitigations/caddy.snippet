@@ -1,0 +1,23 @@
+# Caddy: block the unauthenticated convert-to REST API at the edge.
+# Interactive editing (WOPI) does not use this path, so a blanket 403 is safe for
+# typical Nextcloud/ownCloud document editing.
+
+office.example.com {
+	# Deny the convert-to REST API to everyone (current + legacy path).
+	@convertto path /cool/convert-to* /lool/convert-to*
+	respond @convertto 403
+
+	# Normal Collabora traffic (editor assets + WebSocket) passes through.
+	reverse_proxy collabora:9980
+}
+
+# If you genuinely need convert-to from ONE known backend, replace the blanket
+# block with a real-client-IP allowlist (Collabora's own post_allow can't do this
+# because it only sees the proxy IP):
+#
+#   @convertto path /cool/convert-to* /lool/convert-to*
+#   @notbackend not remote_ip 203.0.113.10        # your backend's real IP
+#   handle @convertto {
+#       respond @notbackend 403
+#       reverse_proxy collabora:9980
+#   }

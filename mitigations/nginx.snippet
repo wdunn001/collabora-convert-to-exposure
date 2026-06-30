@@ -1,0 +1,27 @@
+# nginx: block the unauthenticated convert-to REST API at the edge.
+# Place inside the server { } block that proxies Collabora Online.
+# Interactive editing (WOPI) does not use this path, so a blanket 403 is safe.
+
+# Deny convert-to (current + legacy path) to everyone.
+location ~ ^/(cool|lool)/convert-to {
+    return 403;
+}
+
+# Normal Collabora traffic (editor assets + WebSocket).
+location / {
+    proxy_pass http://collabora:9980;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 36000s;
+}
+
+# If you must allow convert-to from ONE known backend, gate by the REAL client IP
+# here (nginx sees it; Collabora's post_allow does not):
+#
+#   location ~ ^/(cool|lool)/convert-to {
+#       allow 203.0.113.10;   # your backend's real IP
+#       deny  all;
+#       proxy_pass http://collabora:9980;
+#   }
